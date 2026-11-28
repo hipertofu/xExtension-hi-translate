@@ -8,6 +8,8 @@ Adds a “Translate” button under each article.
 
 Requires [hi-core](https://github.com/hipertofu/xExtension-hi-core), installed and enabled, with a 1min.ai API key.
 
+<img width="1920" height="911" alt="03e9b769-04b7-4679-9995-19d030b9cd91" src="https://github.com/user-attachments/assets/5006a13b-f80d-4f5d-bf0e-3a08242a9962" />
+
 ### Features
 
 - Choose which target languages are offered, and the default one
@@ -28,6 +30,8 @@ Settings are in **Configuration → Extensions → hi-translate**. Tested with F
 Ajoute un bouton « Traduire » sous chaque article.
 
 Nécessite [hi-core](https://github.com/hipertofu/xExtension-hi-core), installée et activée, avec une clé API 1min.ai.
+
+<img width="1920" height="911" alt="03e9b769-04b7-4679-9995-19d030b9cd91" src="https://github.com/user-attachments/assets/5006a13b-f80d-4f5d-bf0e-3a08242a9962" />
 
 ### Fonctionnalités
 
