@@ -16,6 +16,7 @@ Requires [hi-core](https://github.com/hipertofu/xExtension-hi-core), installed a
 - Switch the model and run again from the result panel
 - Toggle between the original and the translation, copy the translation
 - Cached translations, configurable prompt and length limit
+- Interface in English, French, German, Spanish and Ukrainian (follows the FreshRSS language)
 
 ### Installation
 
@@ -39,6 +40,7 @@ Nécessite [hi-core](https://github.com/hipertofu/xExtension-hi-core), installé
 - Changement de modèle et relance depuis le panneau du résultat
 - Bascule entre l’original et la traduction, copie de la traduction
 - Traductions mises en cache, prompt et longueur maximale réglables
+- Interface en anglais, français, allemand, espagnol et ukrainien (suit la langue de FreshRSS)
 
 ### Installation
 

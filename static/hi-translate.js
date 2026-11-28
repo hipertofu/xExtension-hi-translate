@@ -1,9 +1,15 @@
-/* hi-translate : bouton « Traduire » sous chaque article (1min.ai via hi-core) */
+/* hi-translate: “Translate” button under each article (1min.ai through hi-core) */
 (function () {
 	'use strict';
 
 	function settings() {
 		return window.context?.extensions?.hi_translate || null;
+	}
+
+	/** Translated text of this extension (from jsVars), falling back to the shared hi-core texts. */
+	function t(key, ...args) {
+		const own = settings()?.i18n?.[key];
+		return own !== undefined ? window.HiCore.format(own, args) : window.HiCore.t(key, ...args);
 	}
 
 	function setup(entry) {
@@ -15,9 +21,9 @@
 		const names = H.core().languages || {};
 		const original = () => entry.querySelector('.flux_content .content > .text') || entry.querySelector('.content > .text');
 
-		const button = H.button('🌐 Traduire', 'Traduire cet article avec 1min.ai');
+		const button = H.button(t('button'), t('button_title'));
 		const lang = H.languageSelect(cfg.languages, cfg.defaultLanguage);
-		lang.title = 'Langue de la traduction';
+		lang.title = t('lang_title');
 		H.bar(entry).append(button, lang);
 
 		let panel = null;
@@ -34,7 +40,7 @@
 		function showTranslation(visible) {
 			showingOriginal = !visible;
 			ui.body.hidden = !visible;
-			ui.toggle.textContent = visible ? '👁 Voir l\'original' : '👁 Voir la traduction';
+			ui.toggle.textContent = visible ? t('show_original') : t('show_translation');
 			setOriginalVisible(!visible);
 		}
 
@@ -50,13 +56,13 @@
 			head.className = 'hi-panel-head';
 			const title = document.createElement('span');
 			title.className = 'hi-panel-title';
-			title.textContent = '🌐 Traduction';
+			title.textContent = t('panel_title');
 
 			const model = H.modelSelect(cfg.defaultModel || H.core().defaultModel);
-			const rerun = H.button('↻ Traduire avec ce modèle', 'Relancer la traduction avec la langue et le modèle choisis');
-			const toggle = H.button('👁 Voir l\'original');
-			const copyBtn = H.button('📋 Copier', 'Copier la traduction');
-			const close = H.button('✕', 'Fermer et revenir à l\'original');
+			const rerun = H.button(t('rerun'), t('rerun_title'));
+			const toggle = H.button(t('show_original'));
+			const copyBtn = H.button(t('copy'), t('copy_title'));
+			const close = H.button('✕', t('close_title'));
 			head.append(title, model, rerun, toggle, copyBtn, close);
 
 			const body = document.createElement('div');
@@ -78,7 +84,7 @@
 			copyBtn.addEventListener('click', async () => {
 				const text = panel.dataset.text || '';
 				if (!text) return;
-				H.flash(copyBtn, (await H.copy(text)) ? '✓ Copié' : '✗ Échec');
+				H.flash(copyBtn, (await H.copy(text)) ? t('copied') : t('failed'));
 			});
 			close.addEventListener('click', closePanel);
 
@@ -96,9 +102,9 @@
 			ui.toggle.disabled = true;
 			ui.body.hidden = false;
 			setOriginalVisible(true);
-			ui.title.textContent = '🌐 Traduction en ' + (names[target] || target).toLowerCase();
+			ui.title.textContent = t('panel_title') + ' → ' + (names[target] || target);
 			ui.body.className = 'hi-panel-body hi-loading';
-			ui.body.textContent = 'Traduction en cours';
+			ui.body.textContent = t('loading');
 			ui.meta.textContent = model || '';
 			try {
 				const data = await H.post(cfg.url, { id, lang: target, model, force: force ? '1' : '0' });
@@ -107,7 +113,7 @@
 				ui.body.className = 'hi-panel-body';
 				ui.body.innerHTML = H.markdown(data.translation);
 				let info = H.meta(data);
-				if (data.truncated) info += ' · fin de l\'article non traduite (trop longue)';
+				if (data.truncated) info += ' · ' + t('truncated');
 				ui.meta.textContent = info;
 				ui.copyBtn.disabled = false;
 				ui.toggle.disabled = false;
@@ -143,7 +149,7 @@
 		if (window.HiCore) {
 			window.HiCore.eachEntry(setup);
 		} else {
-			console.warn('hi-translate : hi-core.js est absent (extension hi-core désactivée ?)');
+			console.warn('hi-translate: hi-core.js is missing (is the hi-core extension disabled?)');
 		}
 	}
 

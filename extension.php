@@ -2,22 +2,13 @@
 declare(strict_types=1);
 
 /**
- * hi-translate: "Traduire" button under each article, using 1min.ai through hi-core.
+ * hi-translate: "Translate" button under each article, using 1min.ai through hi-core.
  */
 final class HiTranslateExtension extends Minz_Extension {
 	public const DEFAULT_LANGUAGES = ['fr', 'en', 'es', 'de', 'it'];
 
-	public const DEFAULT_PROMPT = "Tu es un traducteur professionnel. Traduis en {language} l'article fourni en Markdown.\n"
-		. "- Traduis tout le texte, titre compris (première ligne « # »), sans rien résumer ni omettre.\n"
-		. "- Garde exactement la structure Markdown : titres, paragraphes, listes, liens (traduis le texte du lien, jamais l'adresse), gras et italique.\n"
-		. "- Garde tels quels les noms propres, le code et les passages déjà en {language}.\n"
-		. "- Réponds uniquement avec la traduction, sans note ni commentaire.";
-
-	public const FETCH_MODES = [
-		'feed' => 'Seulement le contenu du flux (conseillé)',
-		'auto' => 'Automatique : page web si le flux ne contient qu\'un extrait',
-		'always' => 'Toujours traduire le texte de la page web',
-	];
+	/** Ids of the ways to get the text to translate; their labels are in the i18n files. */
+	public const FETCH_MODES = ['feed', 'auto', 'always'];
 
 	private const CACHE_FILE = 'translations.json';
 	private const CACHE_MAX_ENTRIES = 200;
@@ -26,11 +17,26 @@ final class HiTranslateExtension extends Minz_Extension {
 	#[\Override]
 	public function init(): void {
 		parent::init();
+		$this->registerTranslates();
 		$this->registerHook(Minz_HookType::JsVars, [$this, 'jsVars']);
 		Minz_View::appendScript($this->getFileUrl('hi-translate.js'), cond: false, defer: true, async: false);
 	}
 
 	// ---------------------------------------------------------------- settings
+
+	/** Default prompt, in the language of the interface. */
+	public function defaultPrompt(): string {
+		return _t('ext.hi_translate.prompt.default');
+	}
+
+	/** @return array<string,string> id => label */
+	public function fetchModes(): array {
+		$modes = [];
+		foreach (self::FETCH_MODES as $mode) {
+			$modes[$mode] = _t('ext.hi_translate.fetch.' . $mode);
+		}
+		return $modes;
+	}
 
 	/** @return list<string> */
 	public function languages(): array {
@@ -53,7 +59,7 @@ final class HiTranslateExtension extends Minz_Extension {
 
 	public function fetchMode(): string {
 		$mode = $this->getUserConfigurationString('fetch_mode') ?? 'feed';
-		return isset(self::FETCH_MODES[$mode]) ? $mode : 'feed';
+		return in_array($mode, self::FETCH_MODES, true) ? $mode : 'feed';
 	}
 
 	public function maxChars(): int {
@@ -63,7 +69,7 @@ final class HiTranslateExtension extends Minz_Extension {
 
 	public function promptTemplate(): string {
 		$custom = $this->getUserConfigurationString('prompt');
-		return ($custom === null || trim($custom) === '') ? self::DEFAULT_PROMPT : $custom;
+		return ($custom === null || trim($custom) === '') ? $this->defaultPrompt() : $custom;
 	}
 
 	private function resolvedTarget(HiCoreExtension $core): string {
@@ -85,8 +91,21 @@ final class HiTranslateExtension extends Minz_Extension {
 			'languages' => $this->languages(),
 			'defaultLanguage' => $core !== null ? $this->resolvedTarget($core) : ($this->languages()[0] ?? 'fr'),
 			'defaultModel' => $this->model(),
+			'i18n' => $this->jsTexts(),
 		];
 		return $vars;
+	}
+
+	/**
+	 * Texts used by the script of this extension (the shared ones come from hi-core).
+	 * @return array<string,string>
+	 */
+	private function jsTexts(): array {
+		$texts = [];
+		foreach (['button', 'button_title', 'lang_title', 'panel_title', 'rerun', 'rerun_title', 'show_original', 'show_translation', 'copy_title', 'close_title', 'loading', 'truncated'] as $key) {
+			$texts[$key] = _t('ext.hi_translate.js.' . $key);
+		}
+		return $texts;
 	}
 
 	// --------------------------------------------------------------------- ajax
@@ -111,14 +130,14 @@ final class HiTranslateExtension extends Minz_Extension {
 		if (!class_exists('HiCoreExtension')) {
 			http_response_code(409);
 			header('Content-Type: application/json; charset=utf-8');
-			echo json_encode(['error' => 'L\'extension hi-core est introuvable.']);
+			echo json_encode(['error' => _t('ext.hi_translate.error.core_missing')]);
 			exit;
 		}
 		$core = HiCoreExtension::ajaxGuard($this);
 
 		$entry = HiCoreExtension::findEntry(Minz_Request::paramString('id', plaintext: true));
 		if ($entry === null) {
-			HiCoreExtension::respondJson(404, ['error' => 'Article introuvable.']);
+			HiCoreExtension::respondJson(404, ['error' => _t('ext.hi_core.error.no_entry')]);
 		}
 
 		$lang = Minz_Request::paramString('lang', plaintext: true);
@@ -130,7 +149,7 @@ final class HiTranslateExtension extends Minz_Extension {
 			$model = $this->model() !== '' ? $this->model() : $core->defaultModel();
 		}
 		if (!HiCoreExtension::isValidModelId($model)) {
-			HiCoreExtension::respondJson(400, ['error' => 'Modèle invalide.']);
+			HiCoreExtension::respondJson(400, ['error' => _t('ext.hi_core.error.invalid_model')]);
 		}
 		$prompt = str_replace('{language}', HiCoreExtension::languagePromptName($lang), $this->promptTemplate());
 		$key = hash('sha256', implode("\x1F", [$entry->id(), $model, $lang, $prompt, $this->fetchMode(), (string)$this->maxChars()]));
@@ -152,7 +171,7 @@ final class HiTranslateExtension extends Minz_Extension {
 			$source = $article['source'];
 		}
 		if (trim($text) === '') {
-			HiCoreExtension::respondJson(422, ['error' => 'Cet article ne contient pas de texte à traduire.']);
+			HiCoreExtension::respondJson(422, ['error' => _t('ext.hi_translate.error.no_text')]);
 		}
 		$title = trim(html_entity_decode(strip_tags($entry->title()), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 		$document = ($title !== '' ? '# ' . $title . "\n\n" : '') . $text;
@@ -169,7 +188,7 @@ final class HiTranslateExtension extends Minz_Extension {
 			HiCoreExtension::respondJson(502, ['error' => $e->getMessage()]);
 		} catch (\Throwable $e) {
 			Minz_Log::warning('hi-translate: ' . $e->getMessage());
-			HiCoreExtension::respondJson(500, ['error' => 'Erreur inattendue : ' . $e->getMessage()]);
+			HiCoreExtension::respondJson(500, ['error' => _t('ext.hi_core.error.unexpected', $e->getMessage())]);
 		}
 
 		$payload = [
@@ -221,7 +240,7 @@ final class HiTranslateExtension extends Minz_Extension {
 			}
 			$this->saveFile(self::CACHE_FILE, $json);
 		} catch (\Throwable $e) {
-			Minz_Log::warning('hi-translate: cache non enregistré (' . $e->getMessage() . ')');
+			Minz_Log::warning('hi-translate: cache not saved (' . $e->getMessage() . ')');
 		}
 	}
 
@@ -247,7 +266,7 @@ final class HiTranslateExtension extends Minz_Extension {
 
 		if (Minz_Request::paramString('hi_action', plaintext: true) === 'clear_cache') {
 			$this->removeFile(self::CACHE_FILE);
-			Minz_Request::setGoodNotification('Traductions en mémoire effacées.');
+			Minz_Request::setGoodNotification(_t('ext.hi_translate.notif.cache_cleared'));
 			return;
 		}
 
@@ -264,14 +283,14 @@ final class HiTranslateExtension extends Minz_Extension {
 		$this->setUserConfigurationValue('model', $validModel ? $model : '');
 
 		$mode = Minz_Request::paramString('fetch_mode', plaintext: true);
-		$this->setUserConfigurationValue('fetch_mode', isset(self::FETCH_MODES[$mode]) ? $mode : 'feed');
+		$this->setUserConfigurationValue('fetch_mode', in_array($mode, self::FETCH_MODES, true) ? $mode : 'feed');
 
 		$this->setUserConfigurationValue('max_chars', max(2000, min(60000, Minz_Request::paramInt('max_chars') ?: 20000)));
 
 		$prompt = is_string($_POST['prompt'] ?? null) ? trim(str_replace("\r\n", "\n", $_POST['prompt'])) : '';
-		$isDefault = $prompt === '' || $prompt === self::DEFAULT_PROMPT;
+		$isDefault = $prompt === '' || $prompt === $this->defaultPrompt();
 		$this->setUserConfigurationValue('prompt', $isDefault ? '' : mb_substr($prompt, 0, 4000, 'UTF-8'));
 
-		Minz_Request::setGoodNotification('Configuration hi-translate enregistrée.');
+		Minz_Request::setGoodNotification(_t('ext.hi_translate.notif.saved'));
 	}
 }
