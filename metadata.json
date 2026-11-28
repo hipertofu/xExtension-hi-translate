@@ -1,0 +1,8 @@
+{
+	"name": "hi-translate",
+	"author": "hipertofu",
+	"description": "“Translate” button under each article (1min.ai): choose the offered languages and the model, switch back to the original, copy the translation. Requires hi-core. — Bouton « Traduire » sous chaque article (1min.ai) : choix des langues proposées et du modèle, retour à l’original, copie de la traduction. Nécessite hi-core.",
+	"version": "1.0.0",
+	"entrypoint": "HiTranslate",
+	"type": "user"
+}

@@ -1,0 +1,106 @@
+<?php
+declare(strict_types=1);
+/** @var HiTranslateExtension $this */
+
+$e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+$core = class_exists('HiCoreExtension') ? HiCoreExtension::instance() : null;
+$enabled = $this->languages();
+?>
+<form action="<?= _url('extension', 'configure', 'e', urlencode($this->getName())) ?>" method="post" class="hi-config">
+	<input type="hidden" name="_csrf" value="<?= FreshRSS_Auth::csrfToken() ?>" />
+
+	<?php if ($core === null): ?>
+	<p class="alert alert-warn">hi-translate a besoin de l'extension <strong>hi-core</strong> : installe-la, active-la et renseigne la clé API 1min.ai.</p>
+	<?php elseif (!$core->isReady()): ?>
+	<p class="alert alert-warn">Renseigne d'abord la clé API 1min.ai dans la configuration de <strong>hi-core</strong>.</p>
+	<?php endif; ?>
+
+	<fieldset>
+		<legend>Langues</legend>
+
+		<div class="form-group">
+			<label class="group-name">Langues proposées</label>
+			<div class="group-controls">
+				<div class="hi-checks">
+				<?php if ($core !== null): foreach (HiCoreExtension::LANGUAGES as $code => $names): ?>
+					<label class="checkbox" for="hi_tr_lang_<?= $e($code) ?>">
+						<input type="checkbox" name="languages[]" id="hi_tr_lang_<?= $e($code) ?>" value="<?= $e($code) ?>"<?= in_array($code, $enabled, true) ? ' checked="checked"' : '' ?> />
+						<?= $e($names[0]) ?>
+					</label>
+				<?php endforeach; endif; ?>
+				</div>
+				<p class="help">Ces langues apparaissent dans la liste à côté du bouton « Traduire ». La langue d'origine est détectée automatiquement.</p>
+			</div>
+		</div>
+
+		<div class="form-group">
+			<label class="group-name" for="hi_tr_target">Langue cible par défaut</label>
+			<div class="group-controls">
+				<select name="target" id="hi_tr_target">
+					<option value=""<?= $this->targetLanguage() === '' ? ' selected="selected"' : '' ?>>Langue par défaut de hi-core</option>
+					<?php if ($core !== null): foreach (HiCoreExtension::LANGUAGES as $code => $names): ?>
+					<option value="<?= $e($code) ?>"<?= $code === $this->targetLanguage() ? ' selected="selected"' : '' ?>><?= $e($names[0]) ?></option>
+					<?php endforeach; endif; ?>
+				</select>
+				<p class="help">Si elle ne fait pas partie des langues proposées, la première langue cochée est utilisée.</p>
+			</div>
+		</div>
+	</fieldset>
+
+	<fieldset>
+		<legend>Traduction</legend>
+
+		<div class="form-group">
+			<label class="group-name" for="hi_tr_model">Modèle</label>
+			<div class="group-controls">
+				<select name="model" id="hi_tr_model" class="w100">
+					<option value=""<?= $this->model() === '' ? ' selected="selected"' : '' ?>>Modèle par défaut de hi-core<?= $core !== null ? ' (' . $e($core->defaultModel()) . ')' : '' ?></option>
+					<?php if ($core !== null): foreach ($core->modelOptions() as $o): ?>
+					<option value="<?= $e($o['id']) ?>"<?= $o['id'] === $this->model() ? ' selected="selected"' : '' ?>><?= $e($o['label']) ?></option>
+					<?php endforeach; endif; ?>
+				</select>
+				<p class="help">Une traduction produit autant de texte que l'original : le coût de sortie compte beaucoup. Un modèle rapide évite de dépasser la durée maximale des scripts de l'hébergeur.</p>
+			</div>
+		</div>
+
+		<div class="form-group">
+			<label class="group-name" for="hi_tr_fetch">Texte à traduire</label>
+			<div class="group-controls">
+				<select name="fetch_mode" id="hi_tr_fetch" class="w100">
+					<?php foreach (HiTranslateExtension::FETCH_MODES as $key => $label): ?>
+					<option value="<?= $e($key) ?>"<?= $key === $this->fetchMode() ? ' selected="selected"' : '' ?>><?= $e($label) ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="help">Le contenu du flux garde la mise en forme (titres, listes, liens). Le texte de la page web est traduit sans mise en forme.</p>
+			</div>
+		</div>
+
+		<div class="form-group">
+			<label class="group-name" for="hi_tr_max_chars">Longueur maximale (caractères)</label>
+			<div class="group-controls">
+				<input type="number" name="max_chars" id="hi_tr_max_chars" min="2000" max="60000" step="1000" value="<?= $this->maxChars() ?>" />
+				<p class="help">Au-delà, la fin de l'article n'est pas traduite (c'est indiqué sous la traduction).</p>
+			</div>
+		</div>
+
+		<div class="form-group">
+			<label class="group-name" for="hi_tr_prompt">Consigne</label>
+			<div class="group-controls">
+				<textarea name="prompt" id="hi_tr_prompt" class="w100" rows="6"><?= $e($this->promptTemplate()) ?></textarea>
+				<p class="help"><code>{language}</code> est remplacé par la langue cible. Vide le champ pour revenir à la consigne d'origine.</p>
+			</div>
+		</div>
+	</fieldset>
+
+	<fieldset>
+		<legend>Mémoire</legend>
+		<p class="help"><?= $this->cacheCount() ?> traduction(s) gardée(s) en mémoire : les réafficher ne coûte aucun crédit.</p>
+	</fieldset>
+
+	<div class="form-group form-actions">
+		<div class="group-controls">
+			<button type="submit" class="btn btn-important" name="hi_action" value="save">Enregistrer</button>
+			<button type="submit" class="btn" name="hi_action" value="clear_cache">Effacer les traductions en mémoire</button>
+		</div>
+	</div>
+</form>
