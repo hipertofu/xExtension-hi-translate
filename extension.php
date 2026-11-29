@@ -152,7 +152,8 @@ final class HiTranslateExtension extends Minz_Extension {
 			HiCoreExtension::respondJson(400, ['error' => _t('ext.hi_core.error.invalid_model')]);
 		}
 		$prompt = str_replace('{language}', HiCoreExtension::languagePromptName($lang), $this->promptTemplate());
-		$key = hash('sha256', implode("\x1F", [$entry->id(), $model, $lang, $prompt, $this->fetchMode(), (string)$this->maxChars()]));
+		// The content is part of the key: a translation of the excerpt is not reused once hi-fulltext gave the full article.
+		$key = hash('sha256', implode("\x1F", [$entry->id(), sha1($entry->content(false)), $model, $lang, $prompt, $this->fetchMode(), (string)$this->maxChars()]));
 
 		if (!Minz_Request::paramBoolean('force')) {
 			$cached = $this->cacheGet($key);
@@ -205,10 +206,40 @@ final class HiTranslateExtension extends Minz_Extension {
 		HiCoreExtension::respondJson(200, $payload + ['cached' => false]);
 	}
 
+	/**
+	 * Runs $run under a lock of this extension's files: shared to read, exclusive to change them,
+	 * so that two requests at the same time neither lose an update nor read a file being written.
+	 * @template T
+	 * @param callable():T $run
+	 * @return T
+	 */
+	private function locked(bool $write, callable $run): mixed {
+		$dir = $this->getExtensionUserPath();
+		if (!is_dir($dir)) {
+			@mkdir($dir, 0777, true);
+		}
+		$handle = @fopen($dir . '/.lock', 'c');
+		if ($handle === false) {
+			return $run();
+		}
+		flock($handle, $write ? LOCK_EX : LOCK_SH);
+		try {
+			return $run();
+		} finally {
+			flock($handle, LOCK_UN);
+			fclose($handle);
+		}
+	}
+
 	// -------------------------------------------------------------------- cache
 
 	/** @return list<array<string,mixed>> */
 	private function cacheRead(): array {
+		return $this->locked(false, fn (): array => $this->cacheReadUnlocked());
+	}
+
+	/** @return list<array<string,mixed>> */
+	private function cacheReadUnlocked(): array {
 		$raw = $this->getFile(self::CACHE_FILE);
 		$data = is_string($raw) ? json_decode($raw, true) : null;
 		$entries = is_array($data) && is_array($data['entries'] ?? null) ? $data['entries'] : [];
@@ -229,16 +260,18 @@ final class HiTranslateExtension extends Minz_Extension {
 	/** @param array<string,mixed> $payload */
 	private function cachePut(string $key, array $payload): void {
 		try {
-			$entries = array_values(array_filter($this->cacheRead(), static fn (array $e): bool => $e['key'] !== $key));
-			$entries[] = ['key' => $key, 'at' => time()] + $payload;
-			$entries = array_slice($entries, -self::CACHE_MAX_ENTRIES);
-			$flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
-			$json = (string)json_encode(['entries' => $entries], $flags);
-			while (strlen($json) > self::CACHE_MAX_BYTES && count($entries) > 1) {
-				$entries = array_slice($entries, (int)ceil(count($entries) / 4));
+			$this->locked(true, function () use ($key, $payload): void {
+				$entries = array_values(array_filter($this->cacheReadUnlocked(), static fn (array $e): bool => $e['key'] !== $key));
+				$entries[] = ['key' => $key, 'at' => time()] + $payload;
+				$entries = array_slice($entries, -self::CACHE_MAX_ENTRIES);
+				$flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
 				$json = (string)json_encode(['entries' => $entries], $flags);
-			}
-			$this->saveFile(self::CACHE_FILE, $json);
+				while (strlen($json) > self::CACHE_MAX_BYTES && count($entries) > 1) {
+					$entries = array_slice($entries, (int)ceil(count($entries) / 4));
+					$json = (string)json_encode(['entries' => $entries], $flags);
+				}
+				$this->saveFile(self::CACHE_FILE, $json);
+			});
 		} catch (\Throwable $e) {
 			Minz_Log::warning('hi-translate: cache not saved (' . $e->getMessage() . ')');
 		}
